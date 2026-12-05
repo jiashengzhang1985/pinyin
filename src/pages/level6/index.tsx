@@ -15,7 +15,7 @@ export default function Level6Page() {
   const [speakOn, setSpeakOn] = usePersistedState('level6.speak', true);
   const [lang, setLang] = usePersistedState<SpeechLang>('level6.lang', 'zh');
   const [missShot, setMissShot] = usePersistedState('level6.missShot', true);
-  const [borrowMark, setBorrowMark] = usePersistedState('level6.borrowMark', false);
+  const [borrowMark, setBorrowMark] = usePersistedState('level6.borrowNew', true);
   const settings = { ...DEFAULT_SETTINGS, ...saved };
   const set = (patch: Partial<MathSettings>) => setSaved({ ...settings, ...patch });
 
@@ -92,7 +92,7 @@ export default function Level6Page() {
               <span>借位后写出新数</span>
               <input type="checkbox" checked={borrowMark} onChange={e => setBorrowMark(e.target.checked)} />
             </label>
-            <div className="hint">关闭：课本的退位点“•”；打开：把借位的数字划掉，上面写出新数（如 82 − 55：8 划掉写 7，2 划掉写 12）</div>
+            <div className="hint">默认打开：把借位的数字划掉，上面写出新数（如 82 − 55：8 划掉写 7，2 划掉写 12）；关闭则用课本的退位点“•”</div>
           </div>
         </>
       )}
