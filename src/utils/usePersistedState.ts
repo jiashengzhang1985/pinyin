@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { configChanged } from './backgroundPrep';
 
 // 这些配置一改，就在后台提前准备声音和例句
-const PREP_KEYS = new Set(['level3.list', 'level3.phraseList', 'level5.words']);
+const PREP_KEYS = new Set(['level3.list', 'level3.phraseList', 'level5.words', 'level5.wordByWord']);
 
 const PREFIX = 'typing-game:';
 

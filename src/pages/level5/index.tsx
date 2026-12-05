@@ -10,6 +10,7 @@ export default function Level5Page() {
   const [count, setCount] = usePersistedState('level5.count', 1);
   const [mode, setMode] = usePersistedState<EnglishMode>('level5.mode', 'en');
   const [sentenceRate, setSentenceRate] = usePersistedState('level5.sentenceRate', 0.8);
+  const [wordByWord, setWordByWord] = usePersistedState('level5.wordByWord', false);
   const [words, setWords] = usePersistedState<WordEntry[]>('level5.words', DEFAULT_WORDS);
 
   // 以前保存的词表里可能有“let-tuce”这种拆音节写法，去掉“-”
@@ -27,6 +28,7 @@ export default function Level5Page() {
           wordList={words}
           englishMode={mode}
           sentenceRate={sentenceRate}
+          wordByWord={wordByWord}
         />
       }
       config={
@@ -40,6 +42,8 @@ export default function Level5Page() {
           onEnglishModeChange={setMode}
           sentenceRate={sentenceRate}
           onSentenceRateChange={setSentenceRate}
+          wordByWord={wordByWord}
+          onWordByWordChange={setWordByWord}
           wordList={words}
           onWordListChange={setWords}
         />

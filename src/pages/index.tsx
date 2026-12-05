@@ -91,6 +91,8 @@ export default function HomePage() {
           </ul>
         </div>
       )}
+
+      <footer className="author">作者：Jiasheng Zhang</footer>
     </div>
   );
 }

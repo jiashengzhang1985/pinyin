@@ -15,6 +15,7 @@ export interface MathSettings {
   mulTables: number[];  // 练习：在哪几句表里出题
   divMode: DivMode;
   divTables: number[];
+  divVertical: boolean; // 除法用竖式（商、商×除数、余数三步）
 }
 
 export const DEFAULT_SETTINGS: MathSettings = {
@@ -26,6 +27,7 @@ export const DEFAULT_SETTINGS: MathSettings = {
   mulTables: [1, 2, 3, 4, 5, 6, 7, 8, 9],
   divMode: 'exact',
   divTables: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  divVertical: true,
 };
 
 /** 竖式中某一位（从个位起）的计算步骤 */
@@ -43,8 +45,8 @@ export interface Question {
   b: number;
   answer: number;
   remainder?: number;   // 有余数除法
-  vertical: boolean;    // 是否用竖式
-  steps?: ColumnStep[]; // 竖式每一位的步骤（个位在前）
+  vertical: boolean;    // 是否用竖式（除法竖式没有 steps，用 divStages）
+  steps?: ColumnStep[]; // 加减法竖式每一位的步骤（个位在前）
   koujue?: string;      // 乘除法相关的口诀
 }
 
@@ -123,7 +125,12 @@ export const subSteps = (a: number, b: number): ColumnStep[] => {
       d = top - y;
       hint = `${place}：${lead}${top} - ${y} = ${d}`;
     }
-    const ask = `${place}：${borrow ? `${x} 被借走了 1，还剩 ${top}，` : ''}${top} - ${y} = ?${top < y ? '（不够减怎么办？）' : ''}`;
+    let ask = `${place}：${borrow ? `${x} 被借走了 1，还剩 ${top}，` : ''}${top} - ${y} = ?${top < y ? '（不够减怎么办？）' : ''}`;
+    if (top < 0) {
+      // 向 0 借：0 不够借，先向前一位借 1 当 10，借走 1 还剩 9
+      ask = `${place}：0 不够借，先向前一位借 1 当 10，借给后一位 1 还剩 9，9 - ${y} = ?`;
+      hint = `${place}：0 不够借，先向前一位借 1 当 10，10 - 1 = 9，9 - ${y} = ${d}`;
+    }
     steps.push({ digit: d, carryOut: out, hint, ask });
     borrow = out ? 1 : 0;
   }
@@ -195,21 +202,21 @@ const genMul = (tables: number[]): Question => {
   return Math.random() < 0.5 ? makeMul(t, o) : makeMul(o, t);
 };
 
-const genDiv = (tables: number[], mode: DivMode): Question => {
+const genDiv = (tables: number[], mode: DivMode, vertical: boolean): Question => {
   const pool = (tables.length ? tables : [1, 2, 3, 4, 5, 6, 7, 8, 9]).filter(d => mode === 'exact' || d >= 2);
   const d = pick(pool.length ? pool : [2, 3, 4, 5, 6, 7, 8, 9]);
   const q = rand(1, 9);
   if (mode === 'exact') {
     const c = d * q;
     return {
-      key: `div:${c}:${d}`, op: 'div', a: c, b: d, answer: q, vertical: false,
+      key: `div:${c}:${d}`, op: 'div', a: c, b: d, answer: q, vertical,
       koujue: koujue(d, q),
     };
   }
   const r = rand(1, d - 1);
   const c = d * q + r;
   return {
-    key: `div:${c}:${d}`, op: 'div', a: c, b: d, answer: q, remainder: r, vertical: false,
+    key: `div:${c}:${d}`, op: 'div', a: c, b: d, answer: q, remainder: r, vertical,
     koujue: koujue(d, q),
   };
 };
@@ -221,8 +228,47 @@ export const generate = (op: MathOp, s: MathSettings): Question => {
     case 'add': return genAdd(s.addRange, s.addCarry);
     case 'sub': return genSub(s.subRange, s.subBorrow);
     case 'mul': return genMul(s.mulTables);
-    case 'div': return genDiv(s.divTables, s.divMode);
+    case 'div': return genDiv(s.divTables, s.divMode, s.divVertical);
   }
+};
+
+// ---------- 除法竖式 ----------
+/** 除法竖式的一步：要写的数、答题前的引导、写对后的讲解 */
+export interface DivStage { answer: string; ask: string; hint: string; label: string }
+
+/** 除法竖式三步：① 试商 ② 商 × 除数，写在被除数下面 ③ 相减得余数 */
+export const divStages = (q: Question): DivStage[] => {
+  const p = q.b * q.answer, r = q.a - p;
+  return [
+    {
+      label: '商',
+      answer: String(q.answer),
+      ask: `① 试商：${q.b} 乘几最接近 ${q.a}，又不超过 ${q.a}？`,
+      hint: r
+        ? `${q.b} × ${q.answer} = ${p}，没超过 ${q.a}；${q.b} × ${q.answer + 1} = ${p + q.b}，超过了，商是 ${q.answer}`
+        : `${koujue(q.b, q.answer)}，${q.b} × ${q.answer} = ${q.a}，商是 ${q.answer}`,
+    },
+    {
+      label: `${q.answer}×${q.b}`,
+      answer: String(p),
+      ask: `② 商 × 除数：${q.answer} × ${q.b} = ?（写在 ${q.a} 下面）`,
+      hint: `${q.answer} × ${q.b} = ${p}，分掉了 ${p}`,
+    },
+    {
+      label: r ? '余数' : '分完',
+      answer: String(r),
+      ask: `③ 相减：${q.a} − ${p} = ?${q.remainder !== undefined ? `（余数要比 ${q.b} 小）` : ''}`,
+      hint: r ? `${q.a} − ${p} = ${r}，${r} 比 ${q.b} 小，余数是 ${r}` : `${q.a} − ${p} = 0，正好分完，没有余数`,
+    },
+  ];
+};
+
+/** 试商写错了：告诉孩子商大了还是小了 */
+export const divQuotientHint = (q: Question, d: number) => {
+  const p = q.b * d;
+  return p > q.a
+    ? `${q.b} × ${d} = ${p}，比 ${q.a} 大了，商要小一点`
+    : `${q.b} × ${d} = ${p}，${q.a} − ${p} = ${q.a - p}，还够再分一个 ${q.b}，商要大一点`;
 };
 
 export const OP_SIGN: Record<MathOp, string> = { add: '+', sub: '−', mul: '×', div: '÷' };

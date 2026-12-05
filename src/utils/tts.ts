@@ -198,6 +198,61 @@ export const speak = async (text: string, lang: TtsLang = 'zh-CN', rate = 0.9, a
   }
 };
 
+// ---------- 逐词慢读 ----------
+// 句子整体放慢到 0.5 倍以下会出现回声、颤音，孩子反而听不清；
+// 逐词慢读是一个词一个词地读（每个词按设置的倍速），词和词之间停一下，句号、逗号处停得更久。
+
+/** 是否打开了逐词慢读（第四关配置） */
+export const wordByWordOn = () => {
+  try {
+    return localStorage.getItem('typing-game:level5.wordByWord') === 'true';
+  } catch {
+    return false;
+  }
+};
+
+/** 句子里的每个英文单词及其在句子中的位置 */
+export const sentenceWords = (text: string) =>
+  Array.from(text.matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)*/g), m => ({
+    word: m[0],
+    start: m.index!,
+    end: m.index! + m[0].length,
+    // 单词后面紧跟标点（, . ! ?）时多停一会
+    stop: /^\s*[,.!?;:]/.test(text.slice(m.index! + m[0].length)),
+  }));
+
+/** 提前准备例句发音；打开逐词慢读时，把句子里每个单词的发音也准备好 */
+export const prepareEnglishSentence = (text: string) => {
+  prepareEnglishAudio(text);
+  if (wordByWordOn()) sentenceWords(text).forEach(w => prepareEnglishAudio(w.word));
+};
+
+/**
+ * 一个词一个词地读英文句子，读完返回。onWord 在开始读每个词时回调（用于高亮），读完后以 null 回调。
+ * rate：每个词的倍速（1 为正常）
+ */
+export const speakEnglishWords = async (
+  text: string,
+  rate: number,
+  onWord?: (w: { start: number; end: number } | null) => void,
+) => {
+  const words = sentenceWords(text);
+  if (!words.length) return;
+  speakingCount++;
+  try {
+    const gap = 350 + 250 / Math.max(rate, 0.3); // 1 倍停 0.6 秒，0.5 倍停 0.85 秒
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      onWord?.(w);
+      await speak(w.word, 'en-US', rate * 0.875, rate);
+      if (i < words.length - 1) await new Promise(r => setTimeout(r, w.stop ? gap + 400 : gap));
+    }
+  } finally {
+    onWord?.(null);
+    speakingCount--;
+  }
+};
+
 /** 只用系统自带语音朗读（不联网、不下载有道录音），读完后返回。加减乘除这类固定内容用它 */
 export const speakOffline = async (text: string, lang: TtsLang = 'zh-CN', rate = 0.9) => {
   if (!text.trim()) return;

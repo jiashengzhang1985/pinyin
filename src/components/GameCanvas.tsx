@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { pinyin } from 'pinyin-pro';
 import usePersistedState from '@/utils/usePersistedState';
 import { prefetchSentence, getSentence, SentenceLang } from '@/utils/exampleSentence';
-import { speak, isSpeaking, preloadEnglish } from '@/utils/tts';
+import { speak, isSpeaking, preloadEnglish, speakEnglishWords } from '@/utils/tts';
 import { assetBase, playUrl, playClip, syllableFiles } from '@/utils/clipPlayer';
 import { preloadWordSpelling, preloadHanziSpelling, preloadPhrase } from '@/utils/backgroundPrep';
 import { spellHanzi } from '@/utils/pinyinSpell';
@@ -61,6 +61,7 @@ interface Caption {
   translation?: string;
   lang: SentenceLang;
   reading?: boolean; // 正在朗读：保持完整显示，读完后再开始计时消失
+  at?: { start: number; end: number } | null; // 逐词慢读时正在读的词（字符位置），画下划线
   life: number;
   decay: number;
 }
@@ -178,6 +179,23 @@ export const speakEnglishAtRate = (text: string, rate: number) => speak(text, 'e
 
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 
+/**
+ * 读英文例句。打开逐词慢读时先慢一遍（一个词一个词读，onWord 用于给正在读的词画线），
+ * 停一下再按设置的语速整句连着读一遍（快一遍）。
+ */
+export const speakEnglishSentenceAt = async (
+  text: string,
+  rate: number,
+  wordByWord: boolean,
+  onWord?: (w: { start: number; end: number } | null) => void,
+) => {
+  if (wordByWord) {
+    await speakEnglishWords(text, rate, onWord);
+    await pause(700);
+  }
+  await speakEnglishAtRate(text, rate);
+};
+
 // 用系统语音读中文，读完后返回（App 里走原生 TTS）
 const speakZhAndWait = (text: string) => speak(text, 'zh-CN', 0.9);
 
@@ -194,6 +212,7 @@ interface GameCanvasProps {
   wordList?: WordEntry[];
   englishMode?: EnglishMode;
   sentenceRate?: number; // 第四关英文例句的语速（1 为正常速度）
+  wordByWord?: boolean;  // 第四关英文例句逐词慢读
   hanziMode?: HanziMode;
   hanziUnit?: HanziUnit;
 }
@@ -211,6 +230,7 @@ export default function GameCanvas({
   wordList = [],
   englishMode = 'en',
   sentenceRate = 0.8,
+  wordByWord = false,
   hanziMode = 'see',
   hanziUnit = 'char',
 }: GameCanvasProps) {
@@ -534,7 +554,9 @@ export default function GameCanvas({
   // 美式英语发音
   const speakEnglish = (text: string, rate = 0.85, audioSpeed = 1) => speak(text, 'en-US', rate, audioSpeed);
   // 英文例句按设置的语速读：录音按这个倍速播放（音调不变），系统语音也相应放慢
-  const speakEnglishSentence = (text: string) => speakEnglishAtRate(text, sentenceRate);
+  // 逐词慢读：先一个词一个词地读（正在读的词画下划线），再整句读一遍
+  const speakEnglishSentence = (text: string) =>
+    speakEnglishSentenceAt(text, sentenceRate, wordByWord, at => setCaption(c => (c && c.text === text ? { ...c, at } : c)));
 
   const playLevel1Sound = (char: string) => {
     
@@ -1018,6 +1040,13 @@ export default function GameCanvas({
         ctx.fillText(p.s, x, y);
         x += ctx.measureText(p.s).width;
       });
+      if (caption.at) {
+        // 逐词慢读：正在读的词下面画一条绿线
+        const x0 = left + iconW + ctx.measureText(caption.text.slice(0, caption.at.start)).width;
+        const w = ctx.measureText(caption.text.slice(caption.at.start, caption.at.end)).width;
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(x0, y + size * 0.55, w, Math.max(3, size * 0.12));
+      }
       if (caption.translation) {
         ctx.textAlign = 'center';
         ctx.font = '20px sans-serif';

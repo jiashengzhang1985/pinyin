@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { history } from 'umi';
-import { parseWord, splitPhrases, speakEnglishAtRate } from './GameCanvas';
+import { parseWord, splitPhrases, speakEnglishSentenceAt } from './GameCanvas';
 import { cleanWord } from '@/utils/wordList';
 import type { WordEntry, EnglishMode, HanziMode, HanziUnit } from './GameCanvas';
 import SentenceEditor from './SentenceEditor';
@@ -24,6 +24,8 @@ interface ConfigPanelProps {
   onEnglishModeChange?: (mode: EnglishMode) => void;
   sentenceRate?: number;
   onSentenceRateChange?: (rate: number) => void;
+  wordByWord?: boolean;
+  onWordByWordChange?: (on: boolean) => void;
   wordList?: WordEntry[];
   onWordListChange?: (words: WordEntry[]) => void;
   hanziMode?: HanziMode;
@@ -54,6 +56,8 @@ export default function ConfigPanel({
   onEnglishModeChange,
   sentenceRate = 0.8,
   onSentenceRateChange,
+  wordByWord = false,
+  onWordByWordChange,
   wordList = [],
   onWordListChange,
   hanziMode = 'see',
@@ -304,18 +308,30 @@ export default function ConfigPanel({
           <div className="rate-row">
             <input
               type="range"
-              min="0.5"
+              min="0.3"
               max="1.2"
               step="0.05"
               value={sentenceRate}
               onChange={(e) => onSentenceRateChange?.(Number(e.target.value))}
               className="slider"
             />
-            <button className="rate-test" onClick={() => speakEnglishAtRate('I eat my cereal with a spoon.', sentenceRate)}>
+            <button
+              className="rate-test"
+              onClick={() => {
+                speakEnglishSentenceAt('I eat my cereal with a spoon.', sentenceRate, wordByWord);
+              }}
+            >
               🔊 试听
             </button>
           </div>
           <div className="value-display">{sentenceRate.toFixed(2)} 倍{sentenceRate === 1 ? '（正常）' : sentenceRate < 1 ? '（慢）' : '（快）'}</div>
+          <label className="word-by-word">
+            <span>逐词慢读</span>
+            <input type="checkbox" checked={wordByWord} onChange={(e) => onWordByWordChange?.(e.target.checked)} />
+          </label>
+          <div className="hint">
+            先一个词一个词地慢读一遍（正在读的词下面有绿线），再按上面的倍速整句连读一遍：慢一遍，快一遍
+          </div>
         </div>
       )}
 

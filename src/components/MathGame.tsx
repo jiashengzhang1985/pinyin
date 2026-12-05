@@ -1,11 +1,13 @@
 // 第五关：加减乘除。
 // 趣味：每道题是一只新怪兽，答对就开枪打它（竖式每填对一位打一枪），连对 3 题以上“暴击”；打倒的怪兽收进收集册。
-// 知识：竖式一位一位算，进位的小 1、退位点都会动画出现并讲解；乘除法配口诀表，背会一句表点亮一颗星。
+// 知识：竖式一位一位算，进位的小 1、退位点（或划掉写出借位后的新数）都会动画出现并讲解；乘除法配口诀表；
+// 除法可用竖式（试商 → 商×除数 → 余数三步），还有“分糖果”图帮助理解商和余数。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import usePersistedState from '@/utils/usePersistedState';
 import { speakOffline, stopSpeaking } from '@/utils/tts';
 import {
   MathOp, MathSettings, Question, generate, hintFor, speechFor, askSpeech, tableSpeech, SpeechLang, OP_SIGN, placeName,
+  divStages, divQuotientHint,
 } from '@/utils/mathQuestions';
 import BattleStage, { BattleHandle, MONSTERS, Monster, MAX_HP } from './BattleStage';
 import './MathGame.less';
@@ -34,19 +36,21 @@ interface Props {
   speakOn: boolean;
   lang: SpeechLang; // 朗读用中文还是英文
   missShot: boolean; // 答错时子弹打偏（关掉就是怪兽直接邪笑）
+  borrowMark: boolean; // 减法竖式借位时标 −1 / +10（关掉就是课本的退位点）
 }
 
-export default function MathGame({ op, onOpChange, settings, speakOn, lang, missShot }: Props) {
+export default function MathGame({ op, onOpChange, settings, speakOn, lang, missShot, borrowMark }: Props) {
   const [question, setQuestion] = useState<Question | null>(null);
   const [input, setInput] = useState('');       // 横式答案 / 商
   const [remInput, setRemInput] = useState(''); // 余数
   const [field, setField] = useState<'q' | 'r'>('q');
-  const [col, setCol] = useState(0);            // 竖式：正在算第几位（0 = 个位）
+  const [col, setCol] = useState(0);            // 竖式：正在算第几位（0 = 个位）；除法竖式：第几步
   const [filled, setFilled] = useState<number[]>([]);
   const [wrong, setWrong] = useState(0);        // 这道题错了几次
   const [shake, setShake] = useState(0);
   const [explain, setExplain] = useState('');   // 讲解（答对后/答错后）
   const [solved, setSolved] = useState(false);
+  const [divPanel, setDivPanel] = useState<'table' | 'candy'>('table'); // 除法右边：口诀表 / 分糖果图
 
   // 打怪兽
   const [collection, setCollection] = usePersistedState<string[]>('level6.collection', []);
@@ -128,7 +132,7 @@ export default function MathGame({ op, onOpChange, settings, speakOn, lang, miss
   // ---------- 答对 / 答错 ----------
   // 开一枪：竖式每填对一位打一枪（按位数平分血量），横式一枪打倒
   const shoot = (q: Question, kill: boolean) => {
-    const hits = q.vertical && q.steps ? q.steps.length : 1;
+    const hits = !q.vertical ? 1 : q.steps ? q.steps.length : 3; // 除法竖式三步
     const dmg = kill ? hpLeft.current : Math.round(MAX_HP / hits);
     hpLeft.current -= dmg;
     stage.current?.fire(dmg, combo >= 2, kill); // 这一题答对后连对 ≥ 3 就是暴击
@@ -161,7 +165,7 @@ export default function MathGame({ op, onOpChange, settings, speakOn, lang, miss
       .then(() => { if (questionNo.current === no) nextQuestion(); });
   };
 
-  const onWrong = (q: Question, colHint?: string) => {
+  const onWrong = (q: Question, colHint?: string, softHint = '再想想，看看提示') => {
     const w = wrong + 1;
     setWrong(w);
     setShake(s => s + 1);
@@ -173,14 +177,30 @@ export default function MathGame({ op, onOpChange, settings, speakOn, lang, miss
     if (w === 1) {
       if (!retry.current.some(r => r.q.key === q.key)) retry.current.push({ q, wait: 3 });
     }
-    if (colHint) setExplain(w >= 2 ? colHint : '再想想，看看提示');
+    if (colHint) setExplain(w >= 2 ? colHint : softHint);
     else setExplain(hintFor(q, w));
+    if (q.op === 'div') setDivPanel('candy'); // 除法答错：右边换成分糖果图
   };
 
   // ---------- 输入 ----------
   const typeDigit = (d: string) => {
     const q = question;
     if (!q || solved || reciting) return;
+    if (q.op === 'div' && q.vertical) {
+      // 除法竖式：商、商×除数、余数，每一步从左往右一位一位写
+      const st = divStages(q)[col];
+      if (d === st.answer[input.length]) {
+        const v = input + d;
+        if (v.length < st.answer.length) { setInput(v); return; }
+        setWrong(0);
+        setExplain(st.hint);
+        if (col >= 2) { setInput(v); onCorrect(q); }
+        else { shoot(q, false); setCol(col + 1); setInput(''); }
+      } else {
+        onWrong(q, st.hint, col === 0 ? divQuotientHint(q, Number(d)) : undefined);
+      }
+      return;
+    }
     if (q.vertical && q.steps) {
       const step = q.steps[col];
       if (Number(d) === step.digit) {
@@ -259,6 +279,11 @@ export default function MathGame({ op, onOpChange, settings, speakOn, lang, miss
   }, []);
 
   const tableOps = op === 'mul' || op === 'div';
+  const longDiv = question?.op === 'div' && question.vertical;
+  // 竖式（加减法每一位 / 除法每一步）答题前的引导
+  const curAsk = !question || solved || !question.vertical ? ''
+    : question.steps ? question.steps[col]?.ask
+    : divStages(question)[col]?.ask;
 
   return (
     <div className="math-game">
@@ -284,16 +309,18 @@ export default function MathGame({ op, onOpChange, settings, speakOn, lang, miss
           {question && (
             <div key={question.key + shake} className={`question${shake && !solved && wrong ? ' shake' : ''}${solved ? ' solved' : ''}`}>
               {question.vertical && question.steps
-                ? <Vertical q={question} col={col} filled={filled} solved={solved} />
-                : <Horizontal q={question} input={input} remInput={remInput} field={field} solved={solved} />}
+                ? <Vertical q={question} col={col} filled={filled} solved={solved} borrowMark={borrowMark} />
+                : longDiv
+                  ? <LongDivision q={question} stage={col} input={input} solved={solved} />
+                  : <Horizontal q={question} input={input} remInput={remInput} field={field} solved={solved} />}
             </div>
           )}
-          {question?.vertical && question.steps && !solved ? (
+          {curAsk ? (
             <div className="explain">
               {wrong ? <div>{explain}</div> : (
                 <>
                   {explain && <div className="prev">{explain}</div>}
-                  <div>{question.steps[col]?.ask}</div>
+                  <div>{curAsk}</div>
                 </>
               )}
             </div>
@@ -307,8 +334,16 @@ export default function MathGame({ op, onOpChange, settings, speakOn, lang, miss
         {tableOps && (
           <div className="koujue-panel">
             <div className="kj-head">
-              <span>乘法口诀表</span>
+              {op === 'div' ? (
+                <div className="kj-tabs">
+                  <button className={divPanel === 'table' ? 'on' : ''} onClick={() => setDivPanel('table')}>乘法口诀表</button>
+                  <button className={divPanel === 'candy' ? 'on' : ''} onClick={() => setDivPanel('candy')}>🍬 分一分</button>
+                </div>
+              ) : <span>乘法口诀表</span>}
             </div>
+            {op === 'div' && divPanel === 'candy' && question?.op === 'div' ? (
+              <CandyShare q={question} reveal={solved || wrong >= 2 || (!!question.vertical && col >= 1)} />
+            ) : (
             <div className="kj-table">
               {Array.from({ length: 9 }, (_, r) => r + 1).map(row => (
                 <div key={row} className="kj-row">
@@ -328,6 +363,7 @@ export default function MathGame({ op, onOpChange, settings, speakOn, lang, miss
                 </div>
               ))}
             </div>
+            )}
           </div>
         )}
       </div>
@@ -337,7 +373,7 @@ export default function MathGame({ op, onOpChange, settings, speakOn, lang, miss
         onBack={backspace}
         onOk={submit}
         onRead={readQuestion}
-        remainder={question?.remainder !== undefined}
+        remainder={question?.remainder !== undefined && !question.vertical}
         onRem={() => input && setField('r')}
         vertical={!!question?.vertical}
       />
@@ -431,8 +467,101 @@ function Horizontal({ q, input, remInput, field, solved }: { q: Question; input:
   );
 }
 
+// ---------- 除法竖式 ----------
+//        3        ← ① 商
+//     ┌────
+//   5 │ 17
+//       15        ← ② 商 × 除数
+//      ────
+//        2        ← ③ 余数
+function LongDivision({ q, stage, input, solved }: { q: Question; stage: number; input: string; solved: boolean }) {
+  const stages = divStages(q);
+  const w = Math.max(String(q.a).length, 2);
+  // 把一个数右对齐放进 w 格；cur 时标出要写的格子和光标
+  const row = (i: number) => {
+    const ans = stages[i].answer;
+    const text = solved || i < stage ? ans : i === stage ? input : '';
+    const cur = !solved && i === stage;
+    return Array.from({ length: w }, (_, k) => {
+      const pos = k - (w - ans.length); // 在答案里的第几位
+      const inAns = pos >= 0;
+      const ch = inAns ? text[pos] ?? '' : '';
+      const cls = [cur && inAns ? 'box' : '', cur && pos === input.length ? 'cursor' : ''].join(' ');
+      return <span key={k} className={cls}>{ch && <b className="pop">{ch}</b>}</span>;
+    });
+  };
+  const label = (i: number) => (
+    <span className={`ld-label${!solved && i === stage ? ' now' : ''}${solved || i < stage ? ' done' : ''}`}>
+      ← {stages[i].label}
+    </span>
+  );
+  const dividend = String(q.a).padStart(w, ' ');
+  return (
+    <div className="long-div" style={{ '--w': w } as React.CSSProperties}>
+      <span />
+      <div className="ld-row ld-quot">{row(0)}</div>
+      {label(0)}
+
+      <span className="ld-divisor">{q.b}</span>
+      <div className="ld-row ld-dividend">{[...dividend].map((c, k) => <span key={k}>{c.trim()}</span>)}</div>
+      <span className="ld-label">← 被除数</span>
+
+      <span />
+      <div className="ld-row">{row(1)}</div>
+      {label(1)}
+
+      <span />
+      <div className="ld-line" />
+      <span />
+
+      <span />
+      <div className="ld-row">{row(2)}</div>
+      {label(2)}
+    </div>
+  );
+}
+
+// ---------- 分糖果：把 a 颗糖平均分到 b 个盘子里，每盘几颗是商，分不完剩下的是余数 ----------
+function CandyShare({ q, reveal }: { q: Question; reveal: boolean }) {
+  const [round, setRound] = useState(0); // 点“再分一次”重放动画
+  const per = q.answer, left = q.a - q.b * q.answer;
+  const lap = 450;                       // 每一轮（每个盘子各放一颗）的时间
+  const delay = (k: number) => Math.floor(k / q.b) * lap + (k % q.b) * 50;
+  const total = per * lap;
+  return (
+    <div className="candy-share" key={q.key + ':' + round}>
+      <div className="cs-title">
+        把 <b>{q.a}</b> 颗糖平均分给 <b>{q.b}</b> 个盘子，一轮每盘放一颗
+        <button onClick={() => setRound(r => r + 1)}>▶ 再分一次</button>
+      </div>
+      <div className="cs-plates">
+        {Array.from({ length: q.b }, (_, p) => (
+          <div key={p} className="cs-plate">
+            {Array.from({ length: per }, (_, j) => (
+              <i key={j} style={{ animationDelay: `${delay(j * q.b + p)}ms` }}>🍬</i>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className={`cs-left${left ? '' : ' none'}`} style={{ animationDelay: `${total}ms` }}>
+        {left ? (
+          <>
+            <span>分不完，剩下：</span>
+            {Array.from({ length: left }, (_, j) => <i key={j}>🍬</i>)}
+          </>
+        ) : <span>正好分完，一颗不剩</span>}
+      </div>
+      <div className="cs-sum">
+        {reveal
+          ? <>每盘 <b>{per}</b> 颗 → 商是 {per}{left ? <>；剩 <b>{left}</b> 颗 → 余数是 {left}（比 {q.b} 小，不够再分一轮）</> : ''}</>
+          : <>数一数：每盘几颗？{q.remainder !== undefined ? '剩下几颗？' : ''}</>}
+      </div>
+    </div>
+  );
+}
+
 // ---------- 竖式 ----------
-function Vertical({ q, col, filled, solved }: { q: Question; col: number; filled: number[]; solved: boolean }) {
+function Vertical({ q, col, filled, solved, borrowMark }: { q: Question; col: number; filled: number[]; solved: boolean; borrowMark: boolean }) {
   const steps = q.steps!;
   const width = Math.max(String(q.a).length, String(q.b).length, steps.length);
   const cols = Array.from({ length: width }, (_, i) => width - 1 - i); // 从左到右的位（大 → 小）
@@ -442,17 +571,41 @@ function Vertical({ q, col, filled, solved }: { q: Question; col: number; filled
   };
   // 已经算完的位里，哪些产生了进位/退位（标在前一位上）
   const marks = new Set(steps.slice(0, filled.length).map((s, i) => (s.carryOut ? i + 1 : -1)));
+  const minusMarks = q.op === 'sub' && borrowMark;
+  // 借位后写出新数（借位标记打开时）：被借的位划掉写小 1 后的数，借到的位划掉写加 10 后的数。
+  // 向 0 借时 0 自己也要先向前借，所以 0 被借时一起显示：0 → 9，前一位也减 1（如 404 → 3 9 14）
+  const done = filled.length;
+  const lent: boolean[] = [], gotTen: boolean[] = [];
+  for (let i = 0; i < width; i++) {
+    const prevZeroChain = i > 0 && lent[i - 1] && Number(digit(q.a, i - 1)) === 0;
+    lent[i] = i > 0 && !!steps[i - 1]?.carryOut && (i - 1 < done || prevZeroChain);
+    gotTen[i] = !!steps[i]?.carryOut && (i < done || (lent[i] && Number(digit(q.a, i)) === 0));
+  }
+  const newTop = (i: number) => {
+    if (!minusMarks || (!lent[i] && !gotTen[i]) || digit(q.a, i) === '') return null;
+    return Number(digit(q.a, i)) - (lent[i] ? 1 : 0) + (gotTen[i] ? 10 : 0);
+  };
 
   return (
-    <div className="vertical" style={{ '--w': width + 1 } as React.CSSProperties}>
-      {/* 被减数上方的退位点 */}
+    <div className={`vertical${minusMarks ? ' minus-marks' : ''}`} style={{ '--w': width + 1 } as React.CSSProperties}>
+      {/* 被减数上方的退位点；借位标记打开时：被借的位标 −1，借到的位标 +10 */}
       <div className="v-row v-borrow">
         <span />
-        {cols.map(i => <span key={i} className={col === i && !solved ? 'hl' : ''}>{q.op === 'sub' && marks.has(i) ? <i className="dot">•</i> : ''}</span>)}
+        {cols.map(i => (
+          <span key={i} className={col === i && !solved ? 'hl' : ''}>
+            {minusMarks ? (
+              newTop(i) !== null && <i key={newTop(i)} className={gotTen[i] ? 'ten' : 'minus'}>{newTop(i)}</i>
+            ) : q.op === 'sub' && marks.has(i) ? <i className="dot">•</i> : ''}
+          </span>
+        ))}
       </div>
       <div className="v-row">
         <span />
-        {cols.map(i => <span key={i} className={col === i && !solved ? 'hl' : ''}>{digit(q.a, i)}</span>)}
+        {cols.map(i => (
+          <span key={i} className={col === i && !solved ? 'hl' : ''}>
+            {newTop(i) !== null ? <s className="struck">{digit(q.a, i)}</s> : digit(q.a, i)}
+          </span>
+        ))}
       </div>
       <div className="v-row">
         <span className="op">{OP_SIGN[q.op]}</span>

@@ -15,6 +15,7 @@ export default function Level6Page() {
   const [speakOn, setSpeakOn] = usePersistedState('level6.speak', true);
   const [lang, setLang] = usePersistedState<SpeechLang>('level6.lang', 'zh');
   const [missShot, setMissShot] = usePersistedState('level6.missShot', true);
+  const [borrowMark, setBorrowMark] = usePersistedState('level6.borrowMark', false);
   const settings = { ...DEFAULT_SETTINGS, ...saved };
   const set = (patch: Partial<MathSettings>) => setSaved({ ...settings, ...patch });
 
@@ -86,6 +87,13 @@ export default function Level6Page() {
             <label>退位</label>
             {radios('subBorrow', settings.subBorrow, carryOptions('退位'), v => set({ subBorrow: v }))}
           </div>
+          <div className="config-section">
+            <label className="row-label">
+              <span>借位后写出新数</span>
+              <input type="checkbox" checked={borrowMark} onChange={e => setBorrowMark(e.target.checked)} />
+            </label>
+            <div className="hint">关闭：课本的退位点“•”；打开：把借位的数字划掉，上面写出新数（如 82 − 55：8 划掉写 7，2 划掉写 12）</div>
+          </div>
         </>
       )}
 
@@ -117,7 +125,19 @@ export default function Level6Page() {
             <div className="hint">
               {settings.divMode === 'exact'
                 ? '用乘法口诀求商：21 ÷ 3，想“三(七)二十一”，商是 7'
-                : '23 ÷ 4 = 5……3：先输商，再输余数（会自动跳过去，也可以按“余”键）'}
+                : settings.divVertical
+                  ? '23 ÷ 4 = 5……3：竖式里先试商，再算 5 × 4 = 20，最后 23 − 20 = 3 就是余数'
+                  : '23 ÷ 4 = 5……3：先输商，再输余数（会自动跳过去，也可以按“余”键）'}
+            </div>
+          </div>
+          <div className="config-section">
+            <label>写法</label>
+            {radios('divVertical', settings.divVertical ? 'v' : 'h', [['v', '竖式'], ['h', '横式']], v => set({ divVertical: v === 'v' }))}
+            <div className="hint">
+              {settings.divVertical
+                ? '竖式三步：① 试商写在上面 ② 商 × 除数写在下面 ③ 相减得余数'
+                : '横式直接写商（和余数）'}
+              。答错时右边会出现“🍬 分一分”图，看糖果怎么平均分
             </div>
           </div>
           <div className="config-section">
@@ -154,5 +174,5 @@ export default function Level6Page() {
     </div>
   );
 
-  return <LevelLayout game={<MathGame op={op} onOpChange={setOp} settings={settings} speakOn={speakOn} lang={lang} missShot={missShot} />} config={config} />;
+  return <LevelLayout game={<MathGame op={op} onOpChange={setOp} settings={settings} speakOn={speakOn} lang={lang} missShot={missShot} borrowMark={borrowMark} />} config={config} />;
 }

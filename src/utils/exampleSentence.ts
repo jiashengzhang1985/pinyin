@@ -7,7 +7,7 @@
 //   智谱 Key：  https://open.bigmodel.cn （注册后在“API Keys”里创建，GLM-4.7-Flash、GLM-4V-Flash 等 Flash 模型免费）
 import { useEffect, useState } from 'react';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import { prepareEnglishAudio } from './tts';
+import { prepareEnglishAudio, prepareEnglishSentence } from './tts';
 import { assetBase } from './clipPlayer';
 
 // Key 不进 Git（仓库公开会被自动停用）：本地放在 .env.local，Netlify 在环境变量里配置
@@ -234,7 +234,7 @@ export const prefetchSentence = (lang: SentenceLang, word: string, hint?: string
   if (!word.trim()) return;
   if (lang === 'en') prepareEnglishAudio(word);
   load(lang, word, hint).then(list => {
-    if (lang === 'en') list?.forEach(s => prepareEnglishAudio(s.text));
+    if (lang === 'en') list?.forEach(s => prepareEnglishSentence(s.text));
   });
 };
 
@@ -261,7 +261,7 @@ export const getSentence = async (
 export const saveSentencesText = (lang: SentenceLang, word: string, hint: string | undefined, text: string) => {
   const list = parseLines(lang, text);
   writeCache(cacheKey(lang, word, hint), list);
-  if (lang === 'en') list.forEach(s => prepareEnglishAudio(s.text));
+  if (lang === 'en') list.forEach(s => prepareEnglishSentence(s.text));
 };
 
 // 丢掉现有例句，让 AI 重新生成
@@ -405,5 +405,5 @@ export const appendSentences = (lang: SentenceLang, word: string, hint: string |
   if (!fresh.length) return;
   writeCache(key, [...fresh, ...old]);
   turn.set(key, 0); // 下次先读书上的例句
-  if (lang === 'en') fresh.forEach(s => prepareEnglishAudio(s.text));
+  if (lang === 'en') fresh.forEach(s => prepareEnglishSentence(s.text));
 };

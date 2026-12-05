@@ -80,7 +80,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center; // 内容太高时从顶上开始排，不要把上面裁掉
   gap: 14px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
   overflow: auto;
@@ -180,6 +180,33 @@
   .v-borrow .dot { color: #ef4444; font-style: normal; font-size: 34px; display: inline-block; animation: pop-in 0.5s; }
   .v-carry .one { color: #ef4444; font-style: normal; display: inline-block; animation: carry-in 0.6s; position: relative; left: 14px; }
 
+  // 借位后写出新数：上方一行写新数，被减数的原数字划掉
+  &.minus-marks .v-borrow span {
+    height: 30px;
+    line-height: 30px;
+    font-size: 26px;
+    font-family: sans-serif;
+  }
+  .v-borrow .minus, .v-borrow .ten { font-style: normal; font-weight: 800; display: inline-block; animation: pop-in 0.5s; }
+  .v-borrow .minus { color: #ef4444; }
+  .v-borrow .ten { color: #2563eb; }
+  s.struck {
+    text-decoration: none;
+    color: #94a3b8;
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      left: -10%;
+      right: -10%;
+      top: 50%;
+      height: 3px;
+      background: #ef4444;
+      transform: rotate(-35deg);
+      animation: pop-in 0.4s;
+    }
+  }
+
   .v-line {
     height: 4px;
     background: #334155;
@@ -204,6 +231,160 @@
     font-family: sans-serif;
   }
 }
+// ---------- 除法竖式（厂字形） ----------
+.long-div {
+  --cell: 44px;
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  font-size: 38px;
+  font-weight: 800;
+  font-family: 'Courier New', monospace;
+
+  .ld-row {
+    display: grid;
+    grid-template-columns: repeat(var(--w), var(--cell));
+    text-align: center;
+    padding-left: 10px;
+
+    span {
+      height: var(--cell);
+      line-height: var(--cell);
+      border-radius: 6px;
+    }
+    span.box { border: 2px dashed #cbd5e1; margin: 0 3px; color: #16a34a; }
+    span.cursor { border-color: #f59e0b; border-style: solid; background: #fff7d6; animation: blink-border 1s infinite; }
+    .pop { display: inline-block; animation: pop-in 0.35s; color: #16a34a; }
+  }
+  .ld-quot .pop { color: #db2777; }
+
+  // 被除数：上面一横、左边一道弧，就是除号“厂”
+  .ld-dividend {
+    border-top: 4px solid #334155;
+    border-left: 4px solid #334155;
+    border-top-left-radius: 18px 60%;
+  }
+  .ld-divisor { padding-right: 4px; text-align: right; color: #2563eb; }
+
+  .ld-line {
+    height: 4px;
+    margin: 2px 0 6px 10px;
+    background: #334155;
+    border-radius: 2px;
+  }
+
+  .ld-label {
+    padding-left: 10px;
+    font-size: 15px;
+    font-weight: 400;
+    font-family: sans-serif;
+    color: #cbd5e1;
+    white-space: nowrap;
+
+    &.now { color: #f59e0b; font-weight: 700; }
+    &.done { color: #94a3b8; }
+  }
+}
+
+// ---------- 分糖果 ----------
+.kj-tabs {
+  display: flex;
+  gap: 6px;
+
+  button.on { background: #ec4899 !important; color: #fff; }
+}
+
+.candy-share {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px;
+  font-size: 16px;
+
+  .cs-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: #475569;
+
+    b { color: #db2777; font-size: 1.2em; }
+    button {
+      margin-left: auto;
+      border: none;
+      background: #fce7f3;
+      color: #be185d;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+  }
+
+  .cs-plates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .cs-plate {
+    width: 64px;
+    min-height: 64px;
+    box-sizing: border-box;
+    padding: 6px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff 55%, #e2e8f0 56%, #f8fafc 70%);
+    border: 2px solid #cbd5e1;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    font-size: 17px;
+    line-height: 1.1;
+
+    i { font-style: normal; opacity: 0; animation: candy-drop 0.35s forwards; }
+  }
+
+  .cs-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 10px;
+    border: 2px dashed #f59e0b;
+    border-radius: 10px;
+    background: #fffbeb;
+    color: #b45309;
+    font-weight: 700;
+    opacity: 0;
+    animation: candy-left 0.4s forwards;
+    animation-delay: inherit;
+
+    &.none { border-color: #22c55e; background: #f0fdf4; color: #15803d; }
+    i { font-style: normal; font-size: 20px; animation: candy-wiggle 0.8s 3; animation-delay: inherit; }
+  }
+
+  .cs-sum {
+    font-size: 17px;
+    color: #7c3aed;
+    font-weight: 600;
+
+    b { color: #db2777; font-size: 1.25em; }
+  }
+}
+@keyframes candy-drop {
+  0% { opacity: 0; transform: translateY(-24px) scale(1.4); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes candy-left {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes candy-wiggle {
+  25% { transform: rotate(-15deg); }
+  75% { transform: rotate(15deg); }
+}
+
 @keyframes pop-in {
   0% { transform: scale(0); }
   70% { transform: scale(1.4); }
@@ -412,7 +593,11 @@
   .question-card .explain { font-size: 17px; min-height: 0; max-width: 45%; text-align: left; }
   .horizontal { font-size: 40px; }
   .vertical { --cell: 34px; font-size: 30px; }
+  .long-div { --cell: 30px; font-size: 26px; }
   .vertical .v-borrow span, .vertical .v-carry span { height: 14px; line-height: 14px; font-size: 16px; }
+  .vertical.minus-marks .v-borrow span { height: 20px; line-height: 20px; font-size: 18px; }
+  .long-div .ld-label { font-size: 12px; }
+  .candy-share { font-size: 14px; gap: 6px; .cs-plate { width: 58px; min-height: 58px; font-size: 13px; } }
   .vertical .v-place { display: none; }
   .num-pad {
     display: flex;
@@ -448,6 +633,9 @@
   .question-card { padding: 10px; gap: 8px; }
   .question-card .explain { font-size: 17px; }
   .vertical { --cell: 40px; font-size: 34px; }
+  .long-div { --cell: 36px; font-size: 30px; }
+  .long-div .ld-label { font-size: 12px; }
+  .candy-share .cs-plate { width: 60px; min-height: 60px; font-size: 14px; }
   .num-pad { gap: 5px; .np-key { height: 48px; font-size: 22px; } }
   // 乘除法练习带口诀表：题目卡保持原高，口诀表用剩下的空间（放不下就滚动），战场压矮一点
   .math-game:has(.koujue-panel) .battle { --h: 200px; }
